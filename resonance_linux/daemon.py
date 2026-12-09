@@ -15,7 +15,7 @@ from pathlib import Path
 import keyring
 import requests
 from pypresence import Presence
-from pypresence.types import ActivityType
+from pypresence.types import ActivityType, StatusDisplayType
 
 BASE_URL = "https://resonance.env.pm"
 SERVICE = "resonance-linux"
@@ -217,13 +217,14 @@ class DiscordPresence:
             end = start + max(1, track.duration_ms) if start is not None and track.duration_ms else None
             artwork = self.artwork(track)
             activity = {
-                "name": track.title[:128],
+                "name": "Resonance",
                 "details": track.title[:128],
                 "state": (f"{track.artist} · {track.album}" if track.album else track.artist)[:128],
                 "start": start,
                 "end": end,
                 "large_text": (track.album or track.title)[:128],
                 "activity_type": ActivityType.LISTENING,
+                "status_display_type": StatusDisplayType.DETAILS,
             }
             if artwork:
                 activity["large_image"] = artwork
