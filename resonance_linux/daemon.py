@@ -217,6 +217,7 @@ class DiscordPresence:
             end = start + max(1, track.duration_ms) if start is not None and track.duration_ms else None
             artwork = self.artwork(track)
             activity = {
+                "name": track.title[:128],
                 "details": track.title[:128],
                 "state": (f"{track.artist} · {track.album}" if track.album else track.artist)[:128],
                 "start": start,
