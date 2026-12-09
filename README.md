@@ -4,12 +4,12 @@ A standalone Linux desktop companion for [Resonance](https://resonance.env.pm). 
 
 It does **not** play audio, capture audio, control players, or scrape browser tabs.
 
-This directory is designed to be usable as its own project. You can copy the **contents of this directory** into a new Git repository without bringing along the Android application.
+This repository is the standalone Linux project. It is independent of the Resonance Android application.
 
 ## Contents
 
 ```text
-
+resonance-Linux/
 ├── README.md
 ├── pyproject.toml
 ├── resonance_linux/
