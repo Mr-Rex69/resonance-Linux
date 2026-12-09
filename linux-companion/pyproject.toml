@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "resonance-linux"
+version = "0.1.0"
+description = "Background MPRIS scrobbling and Discord Rich Presence for Resonance"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31", "keyring>=24.0", "pypresence>=4.3"]
+
+[project.scripts]
+resonance-linux = "resonance_linux.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
