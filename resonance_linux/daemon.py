@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import ast
 import json
 import logging
 import os
+import re
 import signal
 import sqlite3
 import subprocess
@@ -104,10 +106,72 @@ class ScrobbleQueue:
 
 
 BROWSER_MARKERS = ("firefox", "chrom", "brave", "vivaldi", "opera", "edge", "browser")
+_IDENTITY_CACHE: dict[str, str] = {}
 
 
-def is_browser_player(player: str) -> bool:
-    name = player.lower()
+def _parse_gdbus_string(raw: str) -> str:
+    raw = raw.strip()
+    if raw.startswith("(<") and raw.endswith(">,)"):
+        try:
+            value = ast.literal_eval(raw[2:-3].strip())
+            if isinstance(value, str):
+                return value.strip()
+        except (SyntaxError, ValueError):
+            pass
+    return ""
+
+
+def mpris_identity(player: str, use_cache: bool = True) -> str:
+    """Return the D-Bus MPRIS Identity string for a player, or '' if unavailable."""
+    if use_cache and player in _IDENTITY_CACHE:
+        return _IDENTITY_CACHE[player]
+    try:
+        result = subprocess.run(
+            [
+                "gdbus", "call", "--session",
+                "--dest", f"org.mpris.MediaPlayer2.{player}",
+                "--object-path", "/org/mpris/MediaPlayer2",
+                "--method", "org.freedesktop.DBus.Properties.Get",
+                "org.mpris.MediaPlayer2", "Identity",
+            ],
+            capture_output=True, text=True, timeout=1.0,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    if result.returncode != 0:
+        return ""
+    identity = _parse_gdbus_string(result.stdout)
+    if use_cache and identity:
+        if len(_IDENTITY_CACHE) > 64:
+            _IDENTITY_CACHE.clear()
+        _IDENTITY_CACHE[player] = identity
+    return identity
+
+
+def player_source_id(player: str, identity: str = "") -> str:
+    """Return a restart-stable source identifier for PID-scoped Chromium/Electron players."""
+    if ".instance" in player and identity:
+        return identity
+    return player
+
+
+def is_player_allowed(player: str, identity: str, allowed_players: list[str]) -> bool:
+    """Check whether an MPRIS player matches an entry in allowed_players by name or identity."""
+    if player in allowed_players:
+        return True
+    if not identity:
+        return False
+    if identity in allowed_players:
+        return True
+    lowered_identity = identity.lower()
+    return any(
+        bool(allowed) and bool(re.search(rf"(?<![a-z0-9]){re.escape(allowed.lower())}(?![a-z0-9])", lowered_identity))
+        for allowed in allowed_players
+    )
+
+
+def is_browser_player(player: str, identity: str = "") -> bool:
+    name = (identity or player).lower()
     return any(marker in name for marker in BROWSER_MARKERS)
 
 
@@ -145,12 +209,16 @@ def player_snapshot(player: str) -> dict | None:
 
 def current_snapshot(allowed_players: list[str], allowed_domains: list[str]) -> dict | None:
     result = subprocess.run(["playerctl", "-l"], capture_output=True, text=True, timeout=2)
-    players = [p for p in result.stdout.splitlines() if p in allowed_players] if result.returncode == 0 else []
+    if result.returncode != 0:
+        return None
     snapshots = []
-    for player in players:
+    for player in result.stdout.splitlines():
+        identity = mpris_identity(player)
+        if not is_player_allowed(player, identity, allowed_players):
+            continue
         try:
             snap = player_snapshot(player)
-            if snap and is_browser_player(player):
+            if snap and is_browser_player(player, identity):
                 # Browser players must expose a URL and match an explicit music-domain allowlist.
                 if not domain_allowed(snap.get("url", ""), allowed_domains):
                     continue

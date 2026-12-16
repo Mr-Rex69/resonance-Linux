@@ -11,7 +11,7 @@ from pathlib import Path
 import keyring
 import requests
 
-from .daemon import run_daemon
+from .daemon import is_player_allowed, mpris_identity, player_source_id, run_daemon
 
 BASE_URL = "https://resonance.env.pm"
 DISCORD_APP_ID = "1342720574794764409"
@@ -71,16 +71,22 @@ def configure_sources() -> None:
     players = list_players()
     if not players:
         raise SystemExit("No MPRIS players found. Start a music app and try again.")
-    selected = set(cfg.get("allowed_players", []))
+    allowed = cfg.get("allowed_players", [])
+    choices = [(player, mpris_identity(player, use_cache=False)) for player in players]
     print("MPRIS players (currently allowed are marked [x]):")
-    for index, player in enumerate(players, 1):
-        print(f"  {index}. [{'x' if player in selected else ' '}] {player}")
+    for index, (player, identity) in enumerate(choices, 1):
+        label = f"{player} ({identity})" if identity else player
+        mark = "x" if is_player_allowed(player, identity, allowed) else " "
+        print(f"  {index}. [{mark}] {label}")
     answer = input("Enter numbers to allow, separated by commas (or 'none'): ").strip().lower()
     if answer == "none" or not answer:
         selected = set()
     else:
         try:
-            selected = {players[int(part.strip()) - 1] for part in answer.split(",")}
+            selected = {
+                player_source_id(*choices[int(part.strip()) - 1])
+                for part in answer.split(",")
+            }
         except (ValueError, IndexError):
             raise SystemExit("Invalid selection; no changes made.")
     cfg["allowed_players"] = sorted(selected)
